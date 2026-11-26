@@ -24,9 +24,6 @@
 #include <emscripten/html5.h>
 #include <emscripten/val.h>
 
-// used in extern context
-thread_local mfem::GeometryRefiner GLVisGeometryRefiner;
-
 // either bitmap data or png bytes
 std::vector<unsigned char> * screen_state = nullptr;
 
@@ -176,11 +173,12 @@ int updateParallelStreams(const StringArray & streams)
 
 void iterVisualization()
 {
-   win.wnd->mainIter();
+   if (win.wnd) { win.wnd->mainIter(); }
 }
 
 void setCanvasId(const std::string & id)
 {
+   if (!win.wnd) { return; }
    std::cout << "glvis: setting canvas id to " << id << std::endl;
    win.wnd->setCanvasId(id);
 }
