@@ -192,12 +192,12 @@ public:
    // Cycle through entity numbers and, for 2D NURBS, knot spans and patches.
    void ToggleDrawNumberings()
    {
-      do
+      drawnums = (Numbering) (((int)drawnums + 1) % (int)Numbering::MAX);
+      if (drawnums >= Numbering::FACE_KNOT_SPANS &&
+          (!mesh->NURBSext || mesh->Dimension() != 2))
       {
-         drawnums = (Numbering) (((int)drawnums + 1) % (int)Numbering::MAX);
+         drawnums = Numbering::NONE;
       }
-      while (drawnums >= Numbering::FACE_KNOT_SPANS &&
-             (!mesh->NURBSext || mesh->Dimension() != 2));
       PrepareNumbering(false);
    }
 

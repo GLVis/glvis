@@ -2484,8 +2484,10 @@ void VisualizationSceneSolution::PrepareNumbering(bool invalidate)
    else
    {
       static const char *numbering[(int)Numbering::MAX] =
-      { "None", "Elements", "Edges", "Vertices", "DOFs",
-        "NURBS knot spans", "NURBS edge knot spans", "NURBS patches" };
+      {
+         "None", "Elements", "Edges", "Vertices", "DOFs",
+         "NURBS knot spans", "NURBS edge knot spans", "NURBS patches"
+      };
       std::cout << "Numbering : " << numbering[(int)drawnums] << std::endl;
    }
 
