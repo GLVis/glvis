@@ -1478,6 +1478,12 @@ void VisualizationSceneSolution::PrepareFlat2()
       }
       j = (j != 0) ? 2 : 0;
       RemoveFPErrors(pts3d, values, normals, sides, RG, fRG);
+      // Patch colors remain constant on each element, but Smooth shading can
+      // interpolate normals across its refined surface.
+      if (drawelems == patch_color_mode && shading == Shading::Smooth)
+      {
+         j = 1;
+      }
       DrawPatch(disp_buf, pts3d, values, normals, sides, fRG, minv, maxv, j);
 #else
       for (k = 0; k < RG.Size()/sides; k++)
@@ -1555,21 +1561,27 @@ void VisualizationSceneSolution::Prepare()
 
    palette.SetUseLogscale(0);
 
-   if (drawelems == patch_color_mode)
-   {
-      PrepareFlat2();
-      return;
-   }
-
    switch (shading)
    {
       case Shading::Flat:
-         PrepareFlat();
+         if (drawelems == patch_color_mode)
+         {
+            PrepareFlat2();
+         }
+         else
+         {
+            PrepareFlat();
+         }
          return;
       case Shading::Noncomforming:
          PrepareFlat2();
          return;
       default:
+         if (drawelems == patch_color_mode)
+         {
+            PrepareFlat2();
+            return;
+         }
          if (v_normals && dim > 1)
          {
             PrepareWithNormals();
