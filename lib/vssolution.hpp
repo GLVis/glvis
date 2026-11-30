@@ -25,8 +25,20 @@ protected:
    mfem::Vector *v_normals{};
    mfem::GridFunction *rsol{};
 
-   int drawmesh, drawelems, draworder;
-   static constexpr int patch_color_mode = 7;
+   enum class ElementMode
+   {
+      None, Field,
+      ScalarKappaPlusInverse, ScalarKappa,
+      ScalarInverseDetJ, ScalarDetJ,
+      ScalarAttribute, ScalarNurbsPatch,
+      VectorInverseJacobianRatio, VectorJacobianRatio
+   };
+
+   int drawmesh, draworder;
+   ElementMode drawelems;
+   bool UsesFieldValues() const
+   { return drawelems == ElementMode::None || drawelems == ElementMode::Field; }
+   bool DrawsElements() const { return drawelems != ElementMode::None; }
    enum class Numbering
    {
       NONE, ELEMENTS, EDGES, VERTICES, DOFS,
