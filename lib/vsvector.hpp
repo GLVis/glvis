@@ -20,6 +20,8 @@ class VisualizationSceneVector : public VisualizationSceneSolution
 {
 protected:
 
+   enum VectorElementMode { None, VecToScalar, InvDetJ, DetJ, Max };
+
    mfem::Vector *solx, *soly;
    int drawdisp, drawvector;
 

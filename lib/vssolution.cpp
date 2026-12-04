@@ -240,13 +240,13 @@ void VisualizationSceneSolution::ToggleDrawBdr()
    // showing them in color (drawbdr == 2) and restore it back when not.
    if (drawbdr == 2)
    {
-      if (drawelems == 1 || drawelems == 0)
+      if (drawelems == ElementMode::Solution || drawelems == ElementMode::None)
       {
          minv_sol = minv;
          maxv_sol = maxv;
          have_sol_range = true;
       }
-      drawelems = 0;
+      drawelems = ElementMode::None;
       minv = 1;
       maxv = mesh->bdr_attributes.Size() ? mesh->bdr_attributes.Max() : 1;
       FixValueRange();
@@ -259,7 +259,7 @@ void VisualizationSceneSolution::ToggleDrawBdr()
    }
    else if (drawbdr == 0)
    {
-      drawelems = 1;
+      drawelems = ElementMode::Solution;
       if (have_sol_range)
       {
          minv = minv_sol;
@@ -464,7 +464,7 @@ void VisualizationSceneSolution::Init()
 {
    vssol = this;
 
-   drawelems = 1;
+   drawelems = ElementMode::Solution;
    shading = Shading::Smooth;
    drawmesh  = 0;
    draworder = 0;
@@ -558,23 +558,17 @@ void VisualizationSceneSolution::ToggleDrawElems()
    const char *modes[] =
    {
       "none", "solution", "kappa + 1/kappa", "kappa", "1/det(J)", "det(J)",
-      "attribute", "NURBS patch"
+      "NURBS patch", "attribute"
    };
 
    if (drawbdr == 2) { return; }
 
-   const bool was_patch_mode = drawelems == patch_color_mode;
-   if (mesh->NURBSext && mesh->Dimension() == 2 && drawelems == 6)
+   const bool was_patch_mode = drawelems == ElementMode::NurbsPatch;
+   drawelems = (drawelems + ElementMode::Max - 1) % ElementMode::Max;
+   if (drawelems == ElementMode::NurbsPatch && (!mesh->NURBSext ||
+                                                mesh->Dimension() != 2))
    {
-      drawelems = patch_color_mode;
-   }
-   else if (was_patch_mode)
-   {
-      drawelems = 5;
-   }
-   else
-   {
-      drawelems = (drawelems + 6) % 7;
+      drawelems = (drawelems + ElementMode::Max - 1) % ElementMode::Max;
    }
 
    const int dim = mesh->Dimension();
@@ -587,7 +581,7 @@ void VisualizationSceneSolution::ToggleDrawElems()
       cout << "Surface elements mode : " << modes[drawelems] << endl;
    }
 
-   if (drawelems < 2)
+   if (drawelems == ElementMode::None || drawelems == ElementMode::Solution)
    {
       win.extra_caption.clear();
    }
@@ -596,22 +590,22 @@ void VisualizationSceneSolution::ToggleDrawElems()
       win.extra_caption = modes[drawelems];
    }
 
-   if (drawelems == 0)
+   if (drawelems == ElementMode::None)
    {
       minv_sol = minv;
       maxv_sol = maxv;
       have_sol_range = true;
    }
    else if (shading == Shading::Noncomforming ||
-            drawelems == patch_color_mode || was_patch_mode)
+            drawelems == ElementMode::NurbsPatch || was_patch_mode)
    {
-      if (drawelems == patch_color_mode)
+      if (drawelems == ElementMode::NurbsPatch)
       {
          minv = 0.0;
          maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
          UpdateValueRange(false);
       }
-      else if (drawelems == 1 && have_sol_range)
+      else if (drawelems == ElementMode::Solution && have_sol_range)
       {
          minv = minv_sol;
          maxv = maxv_sol;
@@ -651,10 +645,10 @@ void VisualizationSceneSolution::NewMeshAndSolution(
 {
    Mesh *old_m = mesh;
    mesh = new_m;
-   if (drawelems == patch_color_mode &&
+   if (drawelems == ElementMode::NurbsPatch &&
        (!mesh->NURBSext || mesh->Dimension() != 2))
    {
-      drawelems = 1;
+      drawelems = ElementMode::Solution;
       win.extra_caption.clear();
    }
    if ((!mesh->NURBSext || mesh->Dimension() != 2) &&
@@ -682,7 +676,7 @@ void VisualizationSceneSolution::NewMeshAndSolution(
 
    have_sol_range = false;
    DoAutoscale(false);
-   if (drawelems == patch_color_mode)
+   if (drawelems == ElementMode::NurbsPatch)
    {
       minv = 0.0;
       maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
@@ -703,7 +697,7 @@ void VisualizationSceneSolution::GetRefinedDetJ(
 {
    const int geom = mesh->GetElementBaseGeometry(i);
    ElementTransformation *T = mesh->GetElementTransformation(i);
-   if (drawelems == patch_color_mode)
+   if (drawelems == ElementMode::NurbsPatch)
    {
       MFEM_VERIFY(mesh->NURBSext, "Patch coloring requires a NURBS mesh");
       T->Transform(ir, tr);
@@ -722,11 +716,11 @@ void VisualizationSceneSolution::GetRefinedDetJ(
    {
       T->SetIntPoint(&ir.IntPoint(j));
       Geometries.JacToPerfJac(geom, T->Jacobian(), J);
-      if (drawelems == 6) // attribute
+      if (drawelems == ElementMode::Attribute)
       {
          vals(j) = mesh->GetAttribute(i);
       }
-      else if (drawelems >= 4)
+      else if (drawelems == ElementMode::InvDetJ || drawelems == ElementMode::DetJ)
       {
          if (dim == 2)
          {
@@ -760,14 +754,14 @@ void VisualizationSceneSolution::GetRefinedDetJ(
             std::cout << "unsupported dim " << dim << " in GetRefinedDetJ." << std::endl;
          }
 
-         if (drawelems == 2)
+         if (drawelems == ElementMode::KappaPlusInv)
          {
             vals(j) = vals(j) + 1.0/vals(j);
          }
       }
    }
 
-   if (drawelems == 4)
+   if (drawelems == ElementMode::InvDetJ)
    {
       for (int j = 0; j < vals.Size(); j++)
       {
@@ -788,7 +782,7 @@ void VisualizationSceneSolution::GetRefinedValues(const int i,
                                                   Vector &vals, DenseMatrix &tr,
                                                   const bool do_shrink)
 {
-   if (drawelems < 2)
+   if (drawelems == ElementMode::None || drawelems == ElementMode::Solution)
    {
       rsol->GetValues(i, ir, vals, tr);
    }
@@ -818,7 +812,7 @@ int VisualizationSceneSolution::GetRefinedValuesAndNormals(const int i,
 
    const int dim = mesh->Dimension();
 
-   if (drawelems < 2)
+   if (drawelems == ElementMode::None || drawelems == ElementMode::Solution)
    {
       // In 1D we do not have well-defined normals.
       if (dim > 1)
@@ -1016,7 +1010,7 @@ void VisualizationSceneSolution::ToggleRefinements()
          break;
    }
    if (update && (shading == Shading::Noncomforming ||
-                  drawelems == patch_color_mode))
+                  drawelems == ElementMode::NurbsPatch))
    {
       have_sol_range = false;
       DoAutoscale(false);
@@ -1067,7 +1061,7 @@ void VisualizationSceneSolution::SetRefineFactors(int tot, int bdr)
    TimesToRefine = tot;
    EdgeRefineFactor = bdr;
 
-   if (shading == Shading::Noncomforming || drawelems == patch_color_mode)
+   if (shading == Shading::Noncomforming || drawelems == ElementMode::NurbsPatch)
    {
       have_sol_range = false;
       DoAutoscale(false);
@@ -1145,7 +1139,7 @@ void VisualizationSceneSolution::FindNewBox(double rx[], double ry[],
 {
    int i, j;
 
-   if (shading != Shading::Noncomforming && drawelems != patch_color_mode)
+   if (shading != Shading::Noncomforming && drawelems != ElementMode::NurbsPatch)
    {
       int nv = mesh -> GetNV();
 
@@ -1215,7 +1209,7 @@ void VisualizationSceneSolution::FindNewBox(bool prepare)
    win.data_state.FindValueRange(minv, maxv,
    [this](double v) { return LogVal(v); });
 
-   if (drawelems == patch_color_mode)
+   if (drawelems == ElementMode::NurbsPatch)
    {
       minv = 0.0;
       maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
@@ -1241,7 +1235,7 @@ void VisualizationSceneSolution::FindNewValueRange(bool prepare)
    win.data_state.FindValueRange(minv, maxv,
    [this](double v) { return LogVal(v); });
 
-   if (drawelems == patch_color_mode)
+   if (drawelems == ElementMode::NurbsPatch)
    {
       minv = 0.0;
       maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
@@ -1480,7 +1474,7 @@ void VisualizationSceneSolution::PrepareFlat2()
       RemoveFPErrors(pts3d, values, normals, sides, RG, fRG);
       // Patch colors remain constant on each element, but Smooth shading can
       // interpolate normals across its refined surface.
-      if (drawelems == patch_color_mode && shading == Shading::Smooth)
+      if (drawelems == ElementMode::NurbsPatch && shading == Shading::Smooth)
       {
          j = 1;
       }
@@ -1564,7 +1558,7 @@ void VisualizationSceneSolution::Prepare()
    switch (shading)
    {
       case Shading::Flat:
-         if (drawelems == patch_color_mode)
+         if (drawelems == ElementMode::NurbsPatch)
          {
             PrepareFlat2();
          }
@@ -1577,7 +1571,7 @@ void VisualizationSceneSolution::Prepare()
          PrepareFlat2();
          return;
       default:
-         if (drawelems == patch_color_mode)
+         if (drawelems == ElementMode::NurbsPatch)
          {
             PrepareFlat2();
             return;
@@ -1691,7 +1685,7 @@ void VisualizationSceneSolution::Prepare()
 
 void VisualizationSceneSolution::PrepareLevelCurves()
 {
-   if (shading == Shading::Noncomforming || drawelems == patch_color_mode)
+   if (shading == Shading::Noncomforming || drawelems == ElementMode::NurbsPatch)
    {
       PrepareLevelCurves2();
       return;
@@ -1829,7 +1823,8 @@ void VisualizationSceneSolution::PrepareLevelCurves2()
 
 void VisualizationSceneSolution::PrepareLines()
 {
-   if ((shading == Shading::Noncomforming || drawelems == patch_color_mode) &&
+   if ((shading == Shading::Noncomforming ||
+        drawelems == ElementMode::NurbsPatch) &&
        mesh->Dimension() > 1) // PrepareLines3 does not make sense for 1d meshes.
    {
       // PrepareLines2();
@@ -2048,7 +2043,7 @@ void VisualizationSceneSolution::PrepareElementNumbering(Numbering mode)
 
    target.clear();
 
-   if (shading == Shading::Noncomforming || drawelems == patch_color_mode)
+   if (shading == Shading::Noncomforming || drawelems == ElementMode::NurbsPatch)
    {
       IntegrationRule center_ir(1);
       DenseMatrix pointmat;
@@ -2140,7 +2135,7 @@ void VisualizationSceneSolution::PrepareVertexNumbering()
    DenseMatrix pointmat;
    Array<int> vertices;
 
-   if (shading == Shading::Noncomforming || drawelems == patch_color_mode)
+   if (shading == Shading::Noncomforming || drawelems == ElementMode::NurbsPatch)
    {
       Vector values;
       for (int i = 0; i < mesh->GetNE(); i++)
@@ -2244,7 +2239,7 @@ void VisualizationSceneSolution::PrepareEdgeNumbering(Numbering mode)
    };
 
    if ((shading == Shading::Flat || shading == Shading::Smooth) &&
-       drawelems != patch_color_mode)
+       drawelems != ElementMode::NurbsPatch)
    {
       for (int e = 0; e < mesh->GetNE(); e++)
       {
@@ -2265,7 +2260,8 @@ void VisualizationSceneSolution::PrepareEdgeNumbering(Numbering mode)
          }
       }
    }
-   else if (shading == Shading::Noncomforming || drawelems == patch_color_mode)
+   else if (shading == Shading::Noncomforming ||
+            drawelems == ElementMode::NurbsPatch)
    {
       for (int e = 0; e < mesh->GetNE(); e++)
       {
@@ -2341,7 +2337,7 @@ void VisualizationSceneSolution::PrepareDofNumbering()
                pm(d, v) = vert[d];
             }
          }
-         if (drawelems == patch_color_mode)
+         if (drawelems == ElementMode::NurbsPatch)
          {
             GetRefinedValues(e, ir, vals, tr, true);
          }
@@ -2355,7 +2351,7 @@ void VisualizationSceneSolution::PrepareDofNumbering()
 
          for (int q = 0; q < ir.GetNPoints(); q++)
          {
-            const real_t z = drawelems == patch_color_mode ?
+            const real_t z = drawelems == ElementMode::NurbsPatch ?
                              vals[q] :
                              h1_sol.GetValue(e, ir.IntPoint(q));
             const real_t x[3] = {tr(0,q), tr(1,q), z};
@@ -2682,7 +2678,7 @@ void VisualizationSceneSolution::PrepareBoundary()
 
    bdr_buf.clear();
    gl3::GlBuilder bl = bdr_buf.createBuilder();
-   if (shading != Shading::Noncomforming && drawelems != patch_color_mode)
+   if (shading != Shading::Noncomforming && drawelems != ElementMode::NurbsPatch)
    {
       bl.glBegin(GL_LINES);
       for (i = 0; i < ne; i++)
@@ -2781,7 +2777,7 @@ void VisualizationSceneSolution::PrepareCP()
    gl3::GlBuilder bld = cp_buf.createBuilder();
    bld.glBegin(GL_LINES);
 
-   if (shading != Shading::Noncomforming && drawelems != patch_color_mode)
+   if (shading != Shading::Noncomforming && drawelems != ElementMode::NurbsPatch)
    {
       Array<int> vertices;
 
@@ -2912,7 +2908,7 @@ gl3::SceneInfo VisualizationSceneSolution::GetSceneObjs()
    params.clip_plane_eqn = {cp_eqn[0], cp_eqn[1], cp_eqn[2], cp_eqn[3]};
    params.contains_translucent = matAlpha < 1.0 ||
                                  palette.GetPalette()->IsTranslucent();
-   if (drawelems)
+   if (drawelems != ElementMode::None)
    {
       // draw elements
       scene.queue.emplace_back(params, &disp_buf);
@@ -3038,7 +3034,10 @@ void VisualizationSceneSolution::glTF_Export()
    auto palette_mat = AddPaletteMaterial(bld);
    auto black_mat = AddBlackMaterial(bld);
    auto buf = bld.addBuffer("buffer");
-   if (drawelems) { glTF_ExportElements(bld, buf, palette_mat, disp_buf); }
+   if (drawelems != ElementMode::None)
+   {
+      glTF_ExportElements(bld, buf, palette_mat, disp_buf);
+   }
    if (drawmesh)
    {
       glTF_ExportMesh(bld, buf, black_mat,

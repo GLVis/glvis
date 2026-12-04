@@ -25,8 +25,13 @@ protected:
    mfem::Vector *v_normals{};
    mfem::GridFunction *rsol{};
 
+   enum ElementMode
+   {
+      None, Solution, KappaPlusInv, Kappa,
+      InvDetJ, DetJ, NurbsPatch, Attribute,
+      Max
+   };
    int drawmesh, drawelems, draworder;
-   static constexpr int patch_color_mode = 7;
    enum class Numbering
    {
       NONE, ELEMENTS, EDGES, VERTICES, DOFS,

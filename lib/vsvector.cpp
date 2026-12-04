@@ -236,11 +236,11 @@ void VisualizationSceneVector::ToggleDrawElems()
    const char *modes[] =
    { "none", "vector->scalar function", "det(J0)/det(J)", "det(J)/det(J0)" };
 
-   drawelems = (drawelems+3)%4;
+   drawelems = (drawelems + VectorElementMode::Max - 1) % VectorElementMode::Max;
 
    cout << "Surface elements mode : " << modes[drawelems] << endl;
 
-   if (drawelems != 0 && shading == Shading::Noncomforming)
+   if (drawelems != VectorElementMode::None && shading == Shading::Noncomforming)
    {
       DoAutoscaleValue(false);
       PrepareLines();
@@ -565,7 +565,8 @@ void VisualizationSceneVector::GetRefinedValues(const int i,
                                                 Vector &vals, DenseMatrix &tr,
                                                 const bool do_shrink)
 {
-   if (drawelems < 2)
+   if (drawelems == VectorElementMode::None ||
+       drawelems == VectorElementMode::VecToScalar)
    {
       DenseMatrix vec_vals;
       ElementTransformation *T;
@@ -648,7 +649,7 @@ void VisualizationSceneVector::GetRefinedValues(const int i,
          }
       }
 
-      if (drawelems == 2)
+      if (drawelems == VectorElementMode::InvDetJ)
       {
          for (int j = 0; j < vals.Size(); j++)
          {
@@ -1059,7 +1060,7 @@ gl3::SceneInfo VisualizationSceneVector::GetSceneObjs()
    }
    params.contains_translucent = matAlpha < 1.0 ||
                                  palette.GetPalette()->IsTranslucent();
-   if (drawelems)
+   if (drawelems != VectorElementMode::None)
    {
       scene.queue.emplace_back(params, &disp_buf);
    }
@@ -1182,7 +1183,10 @@ void VisualizationSceneVector::glTF_Export()
          cout << "glTF export: no vectors found to export!" << endl;
       }
    }
-   if (drawelems) { glTF_ExportElements(bld, buf, palette_mat, disp_buf); }
+   if (drawelems != VectorElementMode::None)
+   {
+      glTF_ExportElements(bld, buf, palette_mat, disp_buf);
+   }
    if (drawmesh)
    {
       glTF_ExportMesh(bld, buf, black_mat,
