@@ -563,11 +563,20 @@ void VisualizationSceneSolution::ToggleDrawElems()
 
    if (drawbdr == 2) { return; }
 
-   drawelems = (drawelems + ElementMode::Max - 1) % ElementMode::Max;
-   if (drawelems == ElementMode::NurbsPatch && (!mesh->NURBSext ||
-                                                mesh->Dimension() != 2))
+   if (shading != Shading::Noncomforming)
+   {
+      // The derived element modes require non-conforming shading
+      drawelems = (drawelems == ElementMode::None) ? ElementMode::Solution :
+                  ElementMode::None;
+   }
+   else
    {
       drawelems = (drawelems + ElementMode::Max - 1) % ElementMode::Max;
+      if (drawelems == ElementMode::NurbsPatch && (!mesh->NURBSext ||
+                                                   mesh->Dimension() != 2))
+      {
+         drawelems = (drawelems + ElementMode::Max - 1) % ElementMode::Max;
+      }
    }
 
    const int dim = mesh->Dimension();
@@ -674,8 +683,7 @@ void VisualizationSceneSolution::NewMeshAndSolution(
 
    have_sol_range = false;
    DoAutoscale(false);
-   if (shading == Shading::Noncomforming &&
-       drawelems == ElementMode::NurbsPatch)
+   if (drawelems == ElementMode::NurbsPatch)
    {
       minv = 0.0;
       maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
@@ -928,6 +936,15 @@ void VisualizationSceneSolution::SetShading(Shading s, bool print)
       if (s == Shading::Noncomforming || shading == Shading::Noncomforming)
       {
          shading = s;
+         // Switch to solution when leaving nonconforming shading mode in an
+         // incompatible element mode
+         if (shading != Shading::Noncomforming &&
+             drawelems != ElementMode::None &&
+             drawelems != ElementMode::Solution)
+         {
+            drawelems = ElementMode::Solution;
+            win.extra_caption.clear();
+         }
          have_sol_range = false;
          DoAutoscale(false);
          PrepareLines();
@@ -1207,8 +1224,7 @@ void VisualizationSceneSolution::FindNewBox(bool prepare)
    win.data_state.FindValueRange(minv, maxv,
    [this](double v) { return LogVal(v); });
 
-   if (shading == Shading::Noncomforming &&
-       drawelems == ElementMode::NurbsPatch)
+   if (drawelems == ElementMode::NurbsPatch)
    {
       minv = 0.0;
       maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
@@ -1234,8 +1250,7 @@ void VisualizationSceneSolution::FindNewValueRange(bool prepare)
    win.data_state.FindValueRange(minv, maxv,
    [this](double v) { return LogVal(v); });
 
-   if (shading == Shading::Noncomforming &&
-       drawelems == ElementMode::NurbsPatch)
+   if (drawelems == ElementMode::NurbsPatch)
    {
       minv = 0.0;
       maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
