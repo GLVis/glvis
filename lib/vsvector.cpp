@@ -231,18 +231,51 @@ void VisualizationSceneVector::KeyUPressed()
    }
 }
 
-void VisualizationSceneVector::ToggleDrawElems()
+bool VisualizationSceneVector::IsElementModeAvailable(int mode) const
 {
-   const char *modes[] =
+   switch ((VectorElementMode)mode)
+   {
+      case VectorElementMode::None:
+      case VectorElementMode::VecToScalar:
+         return true;
+      case VectorElementMode::Max:
+         return false;
+      default:
+         break;
+   }
+   // The derived element modes require non-conforming shading
+   return shading == Shading::Noncomforming;
+}
+
+void VisualizationSceneVector::SetElementMode(int mode, bool print,
+                                              bool update)
+{
+   static const char *modes[] =
    { "none", "vector->scalar function", "det(J0)/det(J)", "det(J)/det(J0)" };
 
-   drawelems = (drawelems + VectorElementMode::Max - 1) % VectorElementMode::Max;
+   if (drawelems == mode || !IsElementModeAvailable(mode)) { return; }
 
-   cout << "Surface elements mode : " << modes[drawelems] << endl;
+   const bool was_derived = drawelems != VectorElementMode::None &&
+                            drawelems != VectorElementMode::VecToScalar;
+   drawelems = mode;
 
-   if (drawelems != VectorElementMode::None && shading == Shading::Noncomforming)
+   if (print)
+   {
+      cout << "Surface elements mode : " << modes[drawelems] << endl;
+   }
+
+   // Nothing is drawn, so the value range and the scene are kept
+   if (drawelems == VectorElementMode::None) { return; }
+
+   // The value range of a derived mode must be replaced
+   if (shading == Shading::Noncomforming || was_derived)
    {
       DoAutoscaleValue(false);
+   }
+
+   // Only the non-conforming rendering depends on the element mode
+   if (update && shading == Shading::Noncomforming)
+   {
       PrepareLines();
       PrepareBoundary();
       Prepare();

@@ -186,7 +186,17 @@ public:
 
    void ToggleDrawBdr();
 
-   virtual void ToggleDrawElems();
+   /// Number of the element modes
+   virtual int GetNumElementModes() const { return ElementMode::Max; }
+
+   /// Check if the element mode can be used with the current mesh and shading
+   virtual bool IsElementModeAvailable(int mode) const;
+
+   /// Set the element mode and its value range
+   /** When @a update is true, the scene is prepared again. */
+   virtual void SetElementMode(int mode, bool print, bool update = true);
+
+   void ToggleDrawElems();
 
    void ToggleDrawMesh() { drawmesh = (drawmesh+1)%3; }
 

@@ -240,13 +240,7 @@ void VisualizationSceneSolution::ToggleDrawBdr()
    // showing them in color (drawbdr == 2) and restore it back when not.
    if (drawbdr == 2)
    {
-      if (drawelems == ElementMode::Solution || drawelems == ElementMode::None)
-      {
-         minv_sol = minv;
-         maxv_sol = maxv;
-         have_sol_range = true;
-      }
-      drawelems = ElementMode::None;
+      SetElementMode(ElementMode::None, false, false);
       minv = 1;
       maxv = mesh->bdr_attributes.Size() ? mesh->bdr_attributes.Max() : 1;
       FixValueRange();
@@ -259,14 +253,9 @@ void VisualizationSceneSolution::ToggleDrawBdr()
    }
    else if (drawbdr == 0)
    {
-      drawelems = ElementMode::Solution;
+      SetElementMode(ElementMode::Solution, false, false);
       if (have_sol_range)
       {
-         minv = minv_sol;
-         maxv = maxv_sol;
-         bb.z[0] = minv;
-         bb.z[1] = maxv;
-         SetNewScalingFromBox(); // UpdateBoundingBox minus PrepareAxes
          UpdateValueRange(true);
       }
       else
@@ -553,40 +542,57 @@ VisualizationSceneSolution::~VisualizationSceneSolution()
    }
 }
 
-void VisualizationSceneSolution::ToggleDrawElems()
+bool VisualizationSceneSolution::IsElementModeAvailable(int mode) const
 {
-   const char *modes[] =
+   switch ((ElementMode)mode)
+   {
+      case ElementMode::None:
+      case ElementMode::Solution:
+         return true;
+      case ElementMode::NurbsPatch:
+         if (!mesh->NURBSext || mesh->Dimension() != 2) { return false; }
+         break;
+      case ElementMode::Max:
+         return false;
+      default:
+         break;
+   }
+   // The derived element modes require non-conforming shading
+   return shading == Shading::Noncomforming;
+}
+
+void VisualizationSceneSolution::SetElementMode(int mode, bool print,
+                                                bool update)
+{
+   static const char *modes[] =
    {
       "none", "solution", "kappa + 1/kappa", "kappa", "1/det(J)", "det(J)",
       "NURBS patch", "attribute"
    };
 
-   if (drawbdr == 2) { return; }
+   if (drawelems == mode || !IsElementModeAvailable(mode)) { return; }
 
-   if (shading != Shading::Noncomforming)
+   // Remember the solution range before switching to another mode
+   if (drawelems == ElementMode::Solution)
    {
-      // The derived element modes require non-conforming shading
-      drawelems = (drawelems == ElementMode::None) ? ElementMode::Solution :
-                  ElementMode::None;
+      minv_sol = minv;
+      maxv_sol = maxv;
+      have_sol_range = true;
    }
-   else
+
+   drawelems = mode;
+
+   if (print)
    {
-      drawelems = (drawelems + ElementMode::Max - 1) % ElementMode::Max;
-      if (drawelems == ElementMode::NurbsPatch && (!mesh->NURBSext ||
-                                                   mesh->Dimension() != 2))
+      const int dim = mesh->Dimension();
+      if (dim == 1)
       {
-         drawelems = (drawelems + ElementMode::Max - 1) % ElementMode::Max;
+         cout << "Element mode : " << modes[drawelems] << endl;
       }
-   }
-
-   const int dim = mesh->Dimension();
-   if (dim == 1)
-   {
-      cout << "Element mode : " << modes[drawelems] << endl;
-   }
-   else
-   {
-      cout << "Surface elements mode : " << modes[drawelems] << endl;
+      else
+      {
+         cout << "Surface elements mode : " << modes[drawelems] << endl;
+      }
    }
 
    if (drawelems == ElementMode::None || drawelems == ElementMode::Solution)
@@ -598,33 +604,33 @@ void VisualizationSceneSolution::ToggleDrawElems()
       win.extra_caption = modes[drawelems];
    }
 
-   if (drawelems == ElementMode::None)
+   // Nothing is drawn, so the value range and the scene are kept
+   if (drawelems == ElementMode::None) { return; }
+
+   // Set the value range of the new mode
+   if (drawelems == ElementMode::NurbsPatch)
    {
-      minv_sol = minv;
-      maxv_sol = maxv;
-      have_sol_range = true;
+      minv = 0.0;
+      maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
+      UpdateValueRange(false);
    }
-   else if (shading == Shading::Noncomforming)
+   else if (drawelems == ElementMode::Solution && have_sol_range)
    {
-      if (drawelems == ElementMode::NurbsPatch)
-      {
-         minv = 0.0;
-         maxv = mesh->NURBSext->GetNP() > 1 ? mesh->NURBSext->GetNP()-1 : 1;
-         UpdateValueRange(false);
-      }
-      else if (drawelems == ElementMode::Solution && have_sol_range)
-      {
-         minv = minv_sol;
-         maxv = maxv_sol;
-         bb.z[0] = minv;
-         bb.z[1] = maxv;
-         SetNewScalingFromBox(); // UpdateBoundingBox minus PrepareAxes
-         UpdateValueRange(false);
-      }
-      else
-      {
-         DoAutoscaleValue(false);
-      }
+      minv = minv_sol;
+      maxv = maxv_sol;
+      bb.z[0] = minv;
+      bb.z[1] = maxv;
+      SetNewScalingFromBox(); // UpdateBoundingBox minus PrepareAxes
+      UpdateValueRange(false);
+   }
+   else
+   {
+      DoAutoscaleValue(false);
+   }
+
+   // Only the non-conforming rendering depends on the element mode
+   if (update && shading == Shading::Noncomforming)
+   {
       PrepareLines();
       PrepareBoundary();
       Prepare();
@@ -632,6 +638,22 @@ void VisualizationSceneSolution::ToggleDrawElems()
       PrepareCP();
       PrepareNumbering();
    }
+}
+
+void VisualizationSceneSolution::ToggleDrawElems()
+{
+   if (drawbdr == 2) { return; }
+
+   // Cycle backwards to the next available mode
+   const int num_modes = GetNumElementModes();
+   int mode = drawelems;
+   do
+   {
+      mode = (mode + num_modes - 1) % num_modes;
+   }
+   while (!IsElementModeAvailable(mode));
+
+   SetElementMode(mode, true);
 }
 
 void VisualizationSceneSolution::NewMeshAndSolution(const DataState &s)
@@ -652,8 +674,7 @@ void VisualizationSceneSolution::NewMeshAndSolution(
 {
    Mesh *old_m = mesh;
    mesh = new_m;
-   if (drawelems == ElementMode::NurbsPatch &&
-       (!mesh->NURBSext || mesh->Dimension() != 2))
+   if (!IsElementModeAvailable(drawelems))
    {
       drawelems = ElementMode::Solution;
       win.extra_caption.clear();
@@ -937,16 +958,17 @@ void VisualizationSceneSolution::SetShading(Shading s, bool print)
       {
          shading = s;
          // Switch to solution when leaving nonconforming shading mode in an
-         // incompatible element mode
-         if (shading != Shading::Noncomforming &&
-             drawelems != ElementMode::None &&
-             drawelems != ElementMode::Solution)
+         // incompatible element mode. This also replaces the value range of
+         // the element mode regardless of the autoscale setting.
+         if (!IsElementModeAvailable(drawelems))
          {
-            drawelems = ElementMode::Solution;
-            win.extra_caption.clear();
+            SetElementMode(ElementMode::Solution, print, false);
+         }
+         else
+         {
+            DoAutoscale(false);
          }
          have_sol_range = false;
-         DoAutoscale(false);
          PrepareLines();
          PrepareBoundary();
          PrepareLevelCurves();
