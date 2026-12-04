@@ -233,30 +233,14 @@ void VisualizationSceneVector::KeyUPressed()
 
 void VisualizationSceneVector::ToggleDrawElems()
 {
-   const char *mode_name;
-   switch (drawelems)
-   {
-      case ElementMode::None:
-         drawelems = ElementMode::VectorJacobianRatio;
-         mode_name = "det(J)/det(J0)";
-         break;
-      case ElementMode::VectorJacobianRatio:
-         drawelems = ElementMode::VectorInverseJacobianRatio;
-         mode_name = "det(J0)/det(J)";
-         break;
-      case ElementMode::VectorInverseJacobianRatio:
-         drawelems = ElementMode::Field;
-         mode_name = "vector->scalar function";
-         break;
-      default:
-         drawelems = ElementMode::None;
-         mode_name = "none";
-         break;
-   }
+   const char *modes[] =
+   { "none", "vector->scalar function", "det(J0)/det(J)", "det(J)/det(J0)" };
 
-   cout << "Surface elements mode : " << mode_name << endl;
+   drawelems = (drawelems+3)%4;
 
-   if (DrawsElements() && shading == Shading::Noncomforming)
+   cout << "Surface elements mode : " << modes[drawelems] << endl;
+
+   if (drawelems != 0 && shading == Shading::Noncomforming)
    {
       DoAutoscaleValue(false);
       PrepareLines();
@@ -581,7 +565,7 @@ void VisualizationSceneVector::GetRefinedValues(const int i,
                                                 Vector &vals, DenseMatrix &tr,
                                                 const bool do_shrink)
 {
-   if (UsesFieldValues())
+   if (drawelems < 2)
    {
       DenseMatrix vec_vals;
       ElementTransformation *T;
@@ -664,7 +648,7 @@ void VisualizationSceneVector::GetRefinedValues(const int i,
          }
       }
 
-      if (drawelems == ElementMode::VectorInverseJacobianRatio)
+      if (drawelems == 2)
       {
          for (int j = 0; j < vals.Size(); j++)
          {
@@ -1075,7 +1059,7 @@ gl3::SceneInfo VisualizationSceneVector::GetSceneObjs()
    }
    params.contains_translucent = matAlpha < 1.0 ||
                                  palette.GetPalette()->IsTranslucent();
-   if (DrawsElements())
+   if (drawelems)
    {
       scene.queue.emplace_back(params, &disp_buf);
    }
@@ -1198,7 +1182,7 @@ void VisualizationSceneVector::glTF_Export()
          cout << "glTF export: no vectors found to export!" << endl;
       }
    }
-   if (DrawsElements()) { glTF_ExportElements(bld, buf, palette_mat, disp_buf); }
+   if (drawelems) { glTF_ExportElements(bld, buf, palette_mat, disp_buf); }
    if (drawmesh)
    {
       glTF_ExportMesh(bld, buf, black_mat,
