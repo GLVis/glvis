@@ -417,9 +417,9 @@ void VisualizationSceneVector::CycleVec2Scalar(int print)
    Vec2Scalar = Vec2ScalarFunctions[i];
    win.extra_caption = Vec2ScalarNames[i];
 
-   for (i = 0; i < mesh->GetNV(); i++)
+   for (int v = 0; v < mesh->GetNV(); v++)
    {
-      (*sol)(i) = Vec2Scalar((*solx)(i), (*soly)(i));
+      (*sol)(v) = Vec2Scalar((*solx)(v), (*soly)(v));
    }
 
    // update scalar stuff
