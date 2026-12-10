@@ -2027,9 +2027,19 @@ void VisualizationSceneSolution::PrepareElementNumbering(Numbering mode)
    MFEM_VERIFY(mode == Numbering::ELEMENTS ||
                (nurbs && mesh->Dimension() == 2),
                "NURBS numbering requires a 2D NURBS mesh");
-   gl3::GlDrawable &target = mode == Numbering::ELEMENTS ? e_nums_buf :
-                             mode == Numbering::FACE_KNOT_SPANS ? spans_buf :
-                             patches_buf;
+   gl3::GlDrawable *target;
+   if (mode == Numbering::ELEMENTS)
+   {
+      target = &e_nums_buf;
+   }
+   else if (mode == Numbering::FACE_KNOT_SPANS)
+   {
+      target = &spans_buf;
+   }
+   else
+   {
+      target = &patches_buf;
+   }
    const KnotSpanOrdinals span_ordinals =
       mode == Numbering::FACE_KNOT_SPANS ? BuildKnotSpanOrdinals(*nurbs) :
       KnotSpanOrdinals{};
@@ -2054,12 +2064,17 @@ void VisualizationSceneSolution::PrepareElementNumbering(Numbering mode)
       {
          return std::to_string(nurbs->GetElementPatch(e));
       }
-      const auto spans = GetElementKnotSpanOrdinals(*nurbs, e, span_ordinals);
-      return "(" + std::to_string(spans[0]) + "," +
-             std::to_string(spans[1]) + ")";
+      if (mode == Numbering::FACE_KNOT_SPANS)
+      {
+         const auto spans = GetElementKnotSpanOrdinals(*nurbs, e, span_ordinals);
+         return "(" + std::to_string(spans[0]) + "," +
+                std::to_string(spans[1]) + ")";
+      }
+      MFEM_ABORT("Invalid element numbering mode");
+      return std::string{};
    };
 
-   target.clear();
+   target->clear();
 
    if (shading == Shading::Noncomforming)
    {
@@ -2076,7 +2091,7 @@ void VisualizationSceneSolution::PrepareElementNumbering(Numbering mode)
          const double xc = pointmat(0,0), yc = pointmat(1,0), uc = values(0);
          const double dx = 0.05 * GetElementLengthScale(e);
          const double xx[3] = {xc, yc, uc};
-         DrawLabeledMarker(target, xx, dx, label(e));
+         DrawLabeledMarker(*target, xx, dx, label(e));
 #ifdef GLVIS_DEBUG
          if (offsets && shrink == 1.0 && shrinkmat == 1.0)
          {
@@ -2127,10 +2142,10 @@ void VisualizationSceneSolution::PrepareElementNumbering(Numbering mode)
 #endif // GLVIS_DEBUG
          const double dx = 0.05 * GetElementLengthScale(e);
          const double xx[3] = {xs, ys, us};
-         DrawLabeledMarker(target, xx, dx, label(e));
+         DrawLabeledMarker(*target, xx, dx, label(e));
       }
    }
-   updated_bufs.emplace_back(&target);
+   updated_bufs.emplace_back(target);
 }
 
 void VisualizationSceneSolution::PrepareVertexNumbering()
@@ -2209,12 +2224,19 @@ void VisualizationSceneSolution::PrepareEdgeNumbering(Numbering mode)
    // 1D meshes do not have edges.
    if (mesh->Dimension() == 1) { return; }
 
-   gl3::GlDrawable &target = mode == Numbering::EDGES ? f_nums_buf :
-                             edge_spans_buf;
+   gl3::GlDrawable *target;
+   if (mode == Numbering::EDGES)
+   {
+      target = &f_nums_buf;
+   }
+   else
+   {
+      target = &edge_spans_buf;
+   }
    const KnotSpanOrdinals span_ordinals =
       mode == Numbering::EDGE_KNOT_SPANS ? BuildKnotSpanOrdinals(*nurbs) :
       KnotSpanOrdinals{};
-   target.clear();
+   target->clear();
 
    Vector vals;
    DenseMatrix p;
@@ -2238,6 +2260,8 @@ void VisualizationSceneSolution::PrepareEdgeNumbering(Numbering mode)
    auto label = [&](const int e, const int i)
    {
       if (mode == Numbering::EDGES) { return std::to_string(offset(e, i)); }
+      MFEM_VERIFY(mode == Numbering::EDGE_KNOT_SPANS,
+                  "Invalid edge numbering mode");
 
       mesh->GetElementVertices(e, element_vertices);
       mesh->GetEdgeVertices(edges[i], vertices);
@@ -2273,7 +2297,7 @@ void VisualizationSceneSolution::PrepareEdgeNumbering(Numbering mode)
             const double m[2] = {0.5 * (p(0,0) + p(0,1)), 0.5 * (p(1,0) + p(1,1))};
             const double u = LogVal(0.5 * ((*sol)(vertices[0]) + (*sol)(vertices[1])));
             const double xx[3] = {m[0], m[1], u};
-            DrawLabeledMarker(target, xx, dx, label(e,i));
+            DrawLabeledMarker(*target, xx, dx, label(e,i));
          }
       }
    }
@@ -2300,12 +2324,12 @@ void VisualizationSceneSolution::PrepareEdgeNumbering(Numbering mode)
          {
             const int j = ij[i];
             const double xx[3] = { p(0,j), p(1,j), vals(j) };
-            DrawLabeledMarker(target, xx, dx, label(e,ie[i]));
+            DrawLabeledMarker(*target, xx, dx, label(e,ie[i]));
          }
       }
    }
    else { MFEM_ABORT("Shading not supported"); }
-   updated_bufs.emplace_back(&target);
+   updated_bufs.emplace_back(target);
 }
 
 void VisualizationSceneSolution::PrepareDofNumbering()
