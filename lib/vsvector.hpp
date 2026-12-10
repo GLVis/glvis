@@ -20,6 +20,13 @@ class VisualizationSceneVector : public VisualizationSceneSolution
 {
 protected:
 
+   enum VectorElementMode
+   {
+      None = ElementMode::None,
+      VecToScalar = ElementMode::Solution,
+      InvDetJ, DetJ, Max
+   };
+
    mfem::Vector *solx, *soly;
    int drawdisp, drawvector;
 
@@ -80,7 +87,9 @@ public:
    void PrepareLines() override
    { VisualizationSceneSolution::PrepareLines(); PrepareDisplacedMesh(); }
 
-   void ToggleDrawElems() override;
+   int GetNumElementModes() const override { return VectorElementMode::Max; }
+   bool IsElementModeAvailable(int mode) const override;
+   void SetElementMode(int mode, bool print, bool update = true) override;
 
    virtual void PrepareVectorField();
    void ToggleVectorField();

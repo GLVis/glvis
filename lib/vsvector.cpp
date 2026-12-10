@@ -231,18 +231,51 @@ void VisualizationSceneVector::KeyUPressed()
    }
 }
 
-void VisualizationSceneVector::ToggleDrawElems()
+bool VisualizationSceneVector::IsElementModeAvailable(int mode) const
 {
-   const char *modes[] =
+   switch ((VectorElementMode)mode)
+   {
+      case VectorElementMode::None:
+      case VectorElementMode::VecToScalar:
+         return true;
+      case VectorElementMode::Max:
+         return false;
+      default:
+         break;
+   }
+   // The derived element modes require non-conforming shading
+   return shading == Shading::Noncomforming;
+}
+
+void VisualizationSceneVector::SetElementMode(int mode, bool print,
+                                              bool update)
+{
+   static const char *modes[] =
    { "none", "vector->scalar function", "det(J0)/det(J)", "det(J)/det(J0)" };
 
-   drawelems = (drawelems+3)%4;
+   if (drawelems == mode || !IsElementModeAvailable(mode)) { return; }
 
-   cout << "Surface elements mode : " << modes[drawelems] << endl;
+   const bool was_derived = drawelems != VectorElementMode::None &&
+                            drawelems != VectorElementMode::VecToScalar;
+   drawelems = mode;
 
-   if (drawelems != 0 && shading == Shading::Noncomforming)
+   if (print)
+   {
+      cout << "Surface elements mode : " << modes[drawelems] << endl;
+   }
+
+   // Nothing is drawn, so the value range and the scene are kept
+   if (drawelems == VectorElementMode::None) { return; }
+
+   // The value range of a derived mode must be replaced
+   if (shading == Shading::Noncomforming || was_derived)
    {
       DoAutoscaleValue(false);
+   }
+
+   // Only the non-conforming rendering depends on the element mode
+   if (update && shading == Shading::Noncomforming)
+   {
       PrepareLines();
       PrepareBoundary();
       Prepare();
@@ -384,9 +417,9 @@ void VisualizationSceneVector::CycleVec2Scalar(int print)
    Vec2Scalar = Vec2ScalarFunctions[i];
    win.extra_caption = Vec2ScalarNames[i];
 
-   for (i = 0; i < mesh->GetNV(); i++)
+   for (int v = 0; v < mesh->GetNV(); v++)
    {
-      (*sol)(i) = Vec2Scalar((*solx)(i), (*soly)(i));
+      (*sol)(v) = Vec2Scalar((*solx)(v), (*soly)(v));
    }
 
    // update scalar stuff
@@ -565,7 +598,8 @@ void VisualizationSceneVector::GetRefinedValues(const int i,
                                                 Vector &vals, DenseMatrix &tr,
                                                 const bool do_shrink)
 {
-   if (drawelems < 2)
+   if (drawelems == VectorElementMode::None ||
+       drawelems == VectorElementMode::VecToScalar)
    {
       DenseMatrix vec_vals;
       ElementTransformation *T;
@@ -648,7 +682,7 @@ void VisualizationSceneVector::GetRefinedValues(const int i,
          }
       }
 
-      if (drawelems == 2)
+      if (drawelems == VectorElementMode::InvDetJ)
       {
          for (int j = 0; j < vals.Size(); j++)
          {
@@ -1059,7 +1093,7 @@ gl3::SceneInfo VisualizationSceneVector::GetSceneObjs()
    }
    params.contains_translucent = matAlpha < 1.0 ||
                                  palette.GetPalette()->IsTranslucent();
-   if (drawelems)
+   if (drawelems != VectorElementMode::None)
    {
       scene.queue.emplace_back(params, &disp_buf);
    }
@@ -1107,6 +1141,18 @@ gl3::SceneInfo VisualizationSceneVector::GetSceneObjs()
    else if (drawnums == Numbering::DOFS)
    {
       scene.queue.emplace_back(params, &d_nums_buf);
+   }
+   else if (drawnums == Numbering::FACE_KNOT_SPANS)
+   {
+      scene.queue.emplace_back(params, &spans_buf);
+   }
+   else if (drawnums == Numbering::EDGE_KNOT_SPANS)
+   {
+      scene.queue.emplace_back(params, &edge_spans_buf);
+   }
+   else if (drawnums == Numbering::PATCHES)
+   {
+      scene.queue.emplace_back(params, &patches_buf);
    }
    else { /* Numbering::NONE */ }
 
@@ -1170,7 +1216,10 @@ void VisualizationSceneVector::glTF_Export()
          cout << "glTF export: no vectors found to export!" << endl;
       }
    }
-   if (drawelems) { glTF_ExportElements(bld, buf, palette_mat, disp_buf); }
+   if (drawelems != VectorElementMode::None)
+   {
+      glTF_ExportElements(bld, buf, palette_mat, disp_buf);
+   }
    if (drawmesh)
    {
       glTF_ExportMesh(bld, buf, black_mat,
